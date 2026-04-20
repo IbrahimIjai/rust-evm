@@ -7,6 +7,7 @@ pub mod storage;
 pub mod system;
 pub mod environmental;
 pub mod logic;
+pub mod logging;
 
 /// Opcode constants
 pub const STOP: u8 = 0x00;

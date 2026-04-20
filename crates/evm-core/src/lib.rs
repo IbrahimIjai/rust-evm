@@ -1,6 +1,7 @@
 pub mod errors;
 pub mod stack;
 pub mod interpreter;
+pub mod opcodes;
 
 pub fn add(left: u64, right: u64) -> u64 {
     left + right
