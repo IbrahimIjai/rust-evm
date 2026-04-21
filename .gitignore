@@ -1,5 +1,4 @@
 /target/
 **/*.rs.bk
 .DS_Store
-# Optional: Usually people track Cargo.lock in binary projects, but ignore it in libs
-# Cargo.lock
+Cargo.lock
