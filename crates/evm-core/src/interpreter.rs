@@ -1,4 +1,6 @@
 use crate::stack::Stack;
+use crate::memory::Memory;
+use crate::errors::EvmError;
 use primitive_types::U256;
 use std::collections::HashMap;
 
@@ -32,53 +34,6 @@ impl Env {
             chain_id: 1,
             base_fee: U256::zero(),
         }
-    }
-}
-
-pub struct Memory {
-    pub data: Vec<u8>,
-}
-
-impl Memory {
-    pub fn new() -> Self {
-        Self { data: Vec::new() }
-    }
-
-    pub fn access(&self, offset: usize, size: usize) -> Vec<u8> {
-        let mut result = vec![0u8; size];
-        for i in 0..size {
-            if offset + i < self.data.len() {
-                result[i] = self.data[offset + i];
-            }
-        }
-        result
-    }
-
-    pub fn load(&mut self, offset: usize) -> U256 {
-        let mut bytes = [0u8; 32];
-        for i in 0..32 {
-            if offset + i < self.data.len() {
-                bytes[i] = self.data[offset + i];
-            }
-        }
-        U256::from_big_endian(&bytes)
-    }
-
-    pub fn store(&mut self, offset: usize, data: &[u8]) -> u64 {
-        let end = offset + data.len();
-        if end > self.data.len() {
-            self.data.resize(end, 0);
-        }
-        self.data[offset..end].copy_from_slice(data);
-        0 // Mock expansion cost
-    }
-
-    pub fn store8(&mut self, offset: usize, value: u8) -> u64 {
-        if offset >= self.data.len() {
-            self.data.resize(offset + 1, 0);
-        }
-        self.data[offset] = value;
-        0
     }
 }
 
@@ -119,6 +74,124 @@ impl RunState {
             transient_storage: HashMap::new(),
             logs: Vec::new(),
         }
+    }
+
+    pub fn run(&mut self) -> Result<(), EvmError> {
+        use crate::opcodes::*;
+
+        while self.pc < self.code.len() && !self.stop_flag {
+            let opcode = self.code[self.pc];
+
+            match opcode {
+                // System
+                STOP => system::stop(self)?,
+                // Math
+                ADD => arithmetic::add(self)?,
+                MUL => arithmetic::mul(self)?,
+                SUB => arithmetic::sub(self)?,
+                DIV => arithmetic::div(self)?,
+                SDIV => arithmetic::sdiv(self)?,
+                MOD => arithmetic::mod_op(self)?,
+                SMOD => arithmetic::smod(self)?,
+                ADDMOD => arithmetic::addmod(self)?,
+                MULMOD => arithmetic::mulmod(self)?,
+                EXP => arithmetic::exp(self)?,
+                SIGNEXTEND => arithmetic::signextend(self)?,
+                
+                // Logic/Comparison
+                LT => logic::lt(self)?,
+                GT => logic::gt(self)?,
+                SLT => logic::slt(self)?,
+                SGT => logic::sgt(self)?,
+                EQ => logic::eq(self)?,
+                ISZERO => logic::iszero(self)?,
+                AND => logic::and(self)?,
+                OR => logic::or(self)?,
+                XOR => logic::xor(self)?,
+                NOT => logic::not(self)?,
+                BYTE => logic::byte(self)?,
+                SHL => logic::shl(self)?,
+                SHR => logic::shr(self)?,
+                SAR => logic::sar(self)?,
+
+                // Environmental
+                ADDRESS => environmental::address(self)?,
+                BALANCE => environmental::balance(self)?,
+                ORIGIN => environmental::origin(self)?,
+                CALLER => environmental::caller(self)?,
+                CALLVALUE => environmental::callvalue(self)?,
+                CALLDATALOAD => environmental::calldataload(self)?,
+                CALLDATASIZE => environmental::calldatasize(self)?,
+                CALLDATACOPY => environmental::calldatacopy(self)?,
+                CODESIZE => environmental::codesize(self)?,
+                CODECOPY => environmental::codecopy(self)?,
+                GASPRICE => environmental::gasprice(self)?,
+                EXTCODESIZE => environmental::extcodesize(self)?,
+                EXTCODECOPY => environmental::extcodecopy(self)?,
+                RETURNDATASIZE => environmental::returndatasize(self)?,
+                RETURNDATACOPY => environmental::returndatacopy(self)?,
+                EXTCODEHASH => environmental::extcodehash(self)?,
+
+                // Block
+                BLOCKHASH => environmental::blockhash(self)?,
+                COINBASE => environmental::coinbase(self)?,
+                TIMESTAMP => environmental::timestamp(self)?,
+                PREVRANDAO => environmental::prevrandao(self)?,
+
+                // Stack
+                POP => stack::pop(self)?,
+                
+                // PUSH
+                PUSH0 => {
+                    self.stack.push(U256::zero())?;
+                    self.pc += 1;
+                    self.consume_gas(2);
+                }
+                op if (PUSH1..=PUSH32).contains(&op) => {
+                    let n = (op - PUSH1 + 1) as usize;
+                    stack::push(self, n)?;
+                }
+
+                // DUP
+                op if (DUP1..=DUP16).contains(&op) => {
+                    let n = (op - DUP1 + 1) as usize;
+                    stack::dup(self, n)?;
+                }
+
+                // SWAP
+                op if (SWAP1..=SWAP16).contains(&op) => {
+                    let n = (op - SWAP1 + 1) as usize;
+                    stack::swap(self, n)?;
+                }
+
+                // Logging
+                op if (LOG0..=LOG4).contains(&op) => {
+                    let n = (op - LOG0) as usize;
+                    logging::log(self, n)?;
+                }
+
+                // Memory
+                MLOAD => memory::mload(self)?,
+                MSTORE => memory::mstore(self)?,
+                MSTORE8 => memory::mstore8(self)?,
+
+                // Storage
+                SLOAD => storage::sload(self)?,
+                SSTORE => storage::sstore(self)?,
+                TLOAD => storage::tload(self)?,
+                TSTORE => storage::tstore(self)?,
+
+                // Flow
+                JUMP => system::jump(self)?,
+                JUMPI => system::jumpi(self)?,
+                PC => system::pc(self)?,
+                JUMPDEST => system::jumpdest(self)?,
+                REVERT => system::revert(self)?,
+
+                _ => return Err(EvmError::InvalidOpcode(opcode, self.pc)),
+            }
+        }
+        Ok(())
     }
 
     pub fn consume_gas(&mut self, amount: u64) -> bool {
