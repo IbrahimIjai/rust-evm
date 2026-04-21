@@ -1,38 +1,48 @@
-use crate::interpreter::RunState;
+use crate::interpreter::State;
 use crate::errors::EvmError;
 use primitive_types::{U256, U512};
 
-pub fn add(state: &mut RunState) -> Result<(), EvmError> {
+pub fn u256_to_signed(value: U256) -> (bool, U256) {
+    let sign = value.bit(255);
+    let abs = if sign {
+        (U256::MAX - value).overflowing_add(U256::one()).0
+    } else {
+        value
+    };
+    (sign, abs)
+}
+
+pub fn add(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
     state.stack.push(a.overflowing_add(b).0)?;
     state.pc += 1;
-    state.consume_gas(3);
+    state.consume_gas(3)?;
     Ok(())
 }
 
-pub fn mul(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mul(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
     state.stack.push(a.overflowing_mul(b).0)?;
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }
 
-pub fn sub(state: &mut RunState) -> Result<(), EvmError> {
+pub fn sub(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
     state.stack.push(a.overflowing_sub(b).0)?;
     state.pc += 1;
-    state.consume_gas(3);
+    state.consume_gas(3)?;
     Ok(())
 }
 
-pub fn div(state: &mut RunState) -> Result<(), EvmError> {
+pub fn div(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
@@ -42,18 +52,18 @@ pub fn div(state: &mut RunState) -> Result<(), EvmError> {
         state.stack.push(a / b)?;
     }
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }
 
-pub fn sdiv(state: &mut RunState) -> Result<(), EvmError> {
+pub fn sdiv(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
     if b.is_zero() {
         state.stack.push(U256::zero())?;
         state.pc += 1;
-        state.consume_gas(5);
+        state.consume_gas(5)?;
         return Ok(());
     }
 
@@ -78,11 +88,11 @@ pub fn sdiv(state: &mut RunState) -> Result<(), EvmError> {
 
     state.stack.push(res)?;
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }
 
-pub fn mod_op(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mod_op(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
@@ -92,18 +102,18 @@ pub fn mod_op(state: &mut RunState) -> Result<(), EvmError> {
         state.stack.push(a % b)?;
     }
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }
 
-pub fn smod(state: &mut RunState) -> Result<(), EvmError> {
+pub fn smod(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     
     if b.is_zero() {
         state.stack.push(U256::zero())?;
         state.pc += 1;
-        state.consume_gas(5);
+        state.consume_gas(5)?;
         return Ok(());
     }
 
@@ -127,11 +137,11 @@ pub fn smod(state: &mut RunState) -> Result<(), EvmError> {
 
     state.stack.push(res)?;
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }
 
-pub fn addmod(state: &mut RunState) -> Result<(), EvmError> {
+pub fn addmod(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     let n = state.stack.pop()?;
@@ -145,11 +155,11 @@ pub fn addmod(state: &mut RunState) -> Result<(), EvmError> {
         state.stack.push(U256::from_big_endian(&res_bytes[32..]))?;
     }
     state.pc += 1;
-    state.consume_gas(8);
+    state.consume_gas(8)?;
     Ok(())
 }
 
-pub fn mulmod(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mulmod(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let b = state.stack.pop()?;
     let n = state.stack.pop()?;
@@ -163,11 +173,11 @@ pub fn mulmod(state: &mut RunState) -> Result<(), EvmError> {
         state.stack.push(U256::from_big_endian(&res_bytes[32..]))?;
     }
     state.pc += 1;
-    state.consume_gas(8);
+    state.consume_gas(8)?;
     Ok(())
 }
 
-pub fn exp(state: &mut RunState) -> Result<(), EvmError> {
+pub fn exp(state: &mut State) -> Result<(), EvmError> {
     let a = state.stack.pop()?;
     let exponent = state.stack.pop()?;
     
@@ -175,7 +185,7 @@ pub fn exp(state: &mut RunState) -> Result<(), EvmError> {
     
     state.stack.push(a.pow(exponent))?;
     state.pc += 1;
-    state.consume_gas(gas);
+    state.consume_gas(gas)?;
     Ok(())
 }
 
@@ -186,7 +196,7 @@ fn size_in_bytes(n: U256) -> usize {
     (n.bits() + 7) / 8
 }
 
-pub fn signextend(state: &mut RunState) -> Result<(), EvmError> {
+pub fn signextend(state: &mut State) -> Result<(), EvmError> {
     let b = state.stack.pop()?;
     let x = state.stack.pop()?;
     
@@ -206,6 +216,6 @@ pub fn signextend(state: &mut RunState) -> Result<(), EvmError> {
         state.stack.push(x)?;
     }
     state.pc += 1;
-    state.consume_gas(5);
+    state.consume_gas(5)?;
     Ok(())
 }

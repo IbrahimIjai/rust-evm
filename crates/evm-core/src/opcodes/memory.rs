@@ -1,36 +1,36 @@
-use crate::interpreter::RunState;
+use crate::interpreter::State;
 use crate::errors::EvmError;
 
-pub fn mload(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mload(state: &mut State) -> Result<(), EvmError> {
     let offset = state.stack.pop()?.as_usize();
-    let (value, gas_cost) = state.memory.load(offset);
+    let (value, expansion_cost) = state.memory.load(offset);
     state.stack.push(value)?;
     
+    state.consume_gas(3 + expansion_cost)?;
     state.pc += 1;
-    state.consume_gas(3 + gas_cost); // Base gas + expansion cost
     Ok(())
 }
 
-pub fn mstore(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mstore(state: &mut State) -> Result<(), EvmError> {
     let offset = state.stack.pop()?.as_usize();
     let value = state.stack.pop()?;
     
     let bytes = value.to_big_endian();
-    let gas_cost = state.memory.store(offset, &bytes);
+    let expansion_cost = state.memory.store(offset, &bytes);
     
+    state.consume_gas(3 + expansion_cost)?;
     state.pc += 1;
-    state.consume_gas(3 + gas_cost);
     Ok(())
 }
 
-pub fn mstore8(state: &mut RunState) -> Result<(), EvmError> {
+pub fn mstore8(state: &mut State) -> Result<(), EvmError> {
     let offset = state.stack.pop()?.as_usize();
     let value = state.stack.pop()?;
     
-    let byte = (value.low_u64() & 0xff) as u8;
-    let gas_cost = state.memory.store8(offset, byte);
+    let byte = [value.low_u32() as u8];
+    let expansion_cost = state.memory.store(offset, &byte);
     
+    state.consume_gas(3 + expansion_cost)?;
     state.pc += 1;
-    state.consume_gas(3 + gas_cost);
     Ok(())
 }

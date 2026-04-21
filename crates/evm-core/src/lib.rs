@@ -1,6 +1,7 @@
 pub mod errors;
 pub mod stack;
 pub mod memory;
+pub mod storage;
 pub mod interpreter;
 pub mod opcodes;
 

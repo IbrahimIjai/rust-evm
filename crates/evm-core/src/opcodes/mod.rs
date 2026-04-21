@@ -8,10 +8,12 @@ pub mod system;
 pub mod environmental;
 pub mod logic;
 pub mod logging;
+pub mod hashing;
 
 /// Opcode constants
 pub const STOP: u8 = 0x00;
 pub const ADD: u8 = 0x01;
+pub const SHA3: u8 = 0x20;
 pub const MUL: u8 = 0x02;
 pub const SUB: u8 = 0x03;
 pub const DIV: u8 = 0x04;
@@ -62,6 +64,7 @@ pub const COINBASE: u8 = 0x41;
 pub const TIMESTAMP: u8 = 0x42;
 pub const NUMBER: u8 = 0x43;
 pub const DIFFICULTY: u8 = 0x44;
+pub const PREVRANDAO: u8 = 0x44;
 pub const GASLIMIT: u8 = 0x45;
 pub const CHAINID: u8 = 0x46;
 pub const SELFBALANCE: u8 = 0x47;
